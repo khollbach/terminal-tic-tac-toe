@@ -1,7 +1,16 @@
 (ns ttt.terminal
   (:require
    [clojure.string :as string]
+   [ttt.bot :as bot]
    [ttt.game :as game]))
+
+(defonce ->player-type
+  ;; one of:
+  ;; {:x :human :o :human}
+  ;; {:x :human :o :bot}
+  ;; {:x :bot :o :human}
+  ;; {:x :bot :o :bot}
+  (atom nil))
 
 (defonce board
   (atom (game/initial-state)))
@@ -37,23 +46,52 @@
 #_(ascii-board @board)
 
 (defn handle-play! [index]
-  (swap! board game/play-at (parse-long index)))
+  (swap! board game/play-at index))
 
 (defn print-state! []
   (println "")
   (println (ascii-board @board #{}))
-  (println (player->label (game/current-player @board)) "to play; enter the cell to play at:")
-  (print "> ")
-  (flush)
-  (read-line))
+  (println (player->label (game/current-player @board)) "to play."))
+
+(defn handle-move! []
+  (print-state!)
+  (case (@->player-type (game/current-player @board))
+    :bot
+    (let [index (bot/random-play-bot @board)]
+      (println "Bot plays at:" index)
+      index)
+    :human
+    (do (println "Enter the cell to play at:")
+        (print "> ")
+        (flush)
+        (parse-long (read-line)))))
 
 (defn play! []
   (println "Ctrl-C to Quit")
 
-  (loop [input (print-state!)]
+  (println "How would you like to play?")
+  (println "1 - Human v Human")
+  (println "2 - Human v Bot")
+  (println "3 - Bot   v Human")
+  (println "4 - Bot   v Bot")
+  (print "> ")
+  (flush)
+  (loop [index (parse-long (read-line))]
+    (if (contains? #{1 2 3 4} index)
+      (reset! ->player-type (case index
+                              1 {:o :human :x :human}
+                              2 {:o :human :x :bot}
+                              3 {:o :bot :x :human}
+                              4 {:o :bot :x :bot}))
+      (do (println "COME AGAIN?")
+          (print "> ")
+          (flush)
+          (recur (parse-long (read-line))))))
+
+  (loop [index (handle-move!)]
     (cond
-      (contains? (game/allowable-play-indices @board) (parse-long input))
-      (do (handle-play! input)
+      (contains? (game/allowable-play-indices @board) index)
+      (do (handle-play! index)
           (let [{:keys [result player indices]} (game/end-result @board)]
             (case result
               :result/winner
@@ -66,9 +104,9 @@
               (println "IT'S A TIE!")
 
               ;; else
-              (recur (print-state!)))))
+              (recur (handle-move!)))))
       :else
       (do
         (println "")
         (println "COME AGAIN?")
-        (recur (print-state!))))))
+        (recur (handle-move!))))))
