@@ -49,13 +49,11 @@
  (winner [:x :x :x nil nil nil nil nil nil]) := {:player :x
                                                  :indices [0 1 2]})
 
-(defn tie? [state]
-  (empty? (allowable-play-indices state)))
-
 (defn end-result [state]
   (or (when-let [w (winner state)]
         (assoc w :result :result/winner))
-      (when (tie? state) {:result :result/tie})))
+      (when (empty? (allowable-play-indices state))
+        {:result :result/tie})))
 
 (rcf/tests
  (end-result (initial-state)) := nil
