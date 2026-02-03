@@ -57,7 +57,7 @@
   (print-state!)
   (case (@->player-type (game/current-player @board))
     :bot
-    (let [index (bot/random-play-bot @board)]
+    (let [index (bot/optimal-play-bot @board)]
       (println "Bot plays at:" index)
       index)
     :human
