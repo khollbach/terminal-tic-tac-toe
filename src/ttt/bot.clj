@@ -18,11 +18,21 @@
    :x :x nil])
  := 8)
 
-(defonce call-count (atom 0))
+(defmacro with-count [fns & body]
+  (let [cnt (gensym "cnt")]
+    `(let [~cnt (atom 0)]
+       (with-redefs [~@(->> fns
+                            (mapcat (fn [f]
+                                      [f `(let [orig# ~f]
+                                            (fn [& args#]
+                                              (swap! ~cnt inc)
+                                              (apply orig# args#)))])))]
+         (let [result# (do ~@body)]
+           (println "Call count:" @~cnt)
+           result#)))))
 
 (defn minmax
   [{:keys [root-player-id indexes board]}]
-  (swap! call-count inc)
   (if-let [result (game/end-result board)]
     {:indexes indexes
      :minmax (cond
@@ -47,6 +57,7 @@
                                  (- (count (:indexes m)))]))
                      last
                      :indexes)})))
+
 
 (rcf/tests
 
@@ -106,7 +117,6 @@
 
 (defn minmax-alpha-beta
   [{:keys [root-player-id indexes board alpha beta]}]
-  (swap! call-count inc)
   (if-let [result (game/end-result board)]
     {:indexes indexes
      :minmax (cond
@@ -184,42 +194,45 @@
  := {:minmax -1
      :indexes _})
 
-(deref call-count)
-
-(reset! call-count 0)
-
 ;; 2.3s; 549,946 calls
-#_(time (minmax {:root-player-id :o
-                 :indexes []
-                 :board [nil nil nil
-                         nil nil nil
-                         nil nil nil]}))
+#_(time
+   (with-count [minmax]
+     (minmax {:root-player-id :o
+              :indexes []
+              :board [nil nil nil
+                      nil nil nil
+                      nil nil nil]})))
 
 ;; ~25x improvement
 
-;; 94ms; 10,882 calls
-#_(time (minmax-ab {:root-player-id :o
-                    :indexes []
-                    :board [nil nil nil
-                            nil nil nil
-                            nil nil nil]}))
-
-
-;; 243ms; 55,505 calls
-#_(time (minmax {:root-player-id :x
+;; 94ms; 18,238 calls
+#_(time
+   (with-count [minmax-alpha-beta]
+     (minmax-ab {:root-player-id :o
                  :indexes []
                  :board [nil nil nil
-                         nil :o nil
-                         nil nil nil]}))
+                         nil nil nil
+                         nil nil nil]})))
+
+;; 243ms; 55,505 calls
+#_(time
+   (with-count [minmax]
+     (minmax {:root-player-id :x
+              :indexes []
+              :board [nil nil nil
+                      nil :o nil
+                      nil nil nil]})))
 
 ;; ~20x improvement
 
-;; 26ms; 1554
-#_(time (minmax-ab {:root-player-id :x
-                    :indexes []
-                    :board [nil nil nil
-                            nil :o nil
-                            nil nil nil]}))
+;; 26ms; 2,610
+#_(time
+   (with-count [minmax-alpha-beta]
+     (minmax-ab {:root-player-id :x
+                 :indexes []
+                 :board [nil nil nil
+                         nil :o nil
+                         nil nil nil]})))
 
 (defn minmax-play-bot
   [board]
