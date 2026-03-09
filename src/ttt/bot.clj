@@ -23,31 +23,30 @@
 (defn minmax
   [root-id indexes board]
   (swap! call-count inc)
-  (let [moves (->> (game/allowable-play-indices board)
-                   (map (fn [our-index]
-                          (let [board' (game/play-at board our-index)
-                                indexes' (conj indexes our-index)
-                                result (game/end-result board')]
-                            (if (nil? result)
-                              (minmax root-id indexes' board')
-                              {:indexes indexes'
-                               :minmax (cond
-                                         (= :result/tie (:result result))
-                                         0
-                                         (and (= :result/winner (:result result))
-                                              (= root-id (:player result)))
-                                         1
-                                         :else
-                                         -1)})))))]
-    {:minmax (if (= root-id (game/current-player board))
-               (apply max (map :minmax moves))
-               (apply min (map :minmax moves)))
-     :indexes (->> moves
-                   (sort-by (fn [m]
-                              [(:minmax m)
-                               (- (count (:indexes m)))]))
-                   last
-                   :indexes)}))
+  (if-let [result (game/end-result board)]
+    {:indexes indexes
+     :minmax (cond
+               (= :result/tie (:result result))
+               0
+               (and (= :result/winner (:result result))
+                    (= root-id (:player result)))
+               1
+               :else
+               -1)}
+    (let [moves (->> (game/allowable-play-indices board)
+                     (map (fn [our-index]
+                            (minmax root-id
+                                    (conj indexes our-index)
+                                    (game/play-at board our-index)))))]
+      {:minmax (if (= root-id (game/current-player board))
+                 (apply max (map :minmax moves))
+                 (apply min (map :minmax moves)))
+       :indexes (->> moves
+                     (sort-by (fn [m]
+                                [(:minmax m)
+                                 (- (count (:indexes m)))]))
+                     last
+                     :indexes)})))
 
 (rcf/tests
 
@@ -173,7 +172,7 @@
 
 (reset! call-count 0)
 
-;; 2.2s; 294,778 calls
+;; 2.3s; 549,946 calls
 #_(time (minmax :o [] [nil nil nil
                        nil nil nil
                        nil nil nil]))
@@ -186,7 +185,7 @@
                           nil nil nil]))
 
 
-;; 328ms; 29,663 calls
+;; 243ms; 55,505 calls
 #_(time (minmax :x [] [nil nil nil
                        nil :o nil
                        nil nil nil]))
