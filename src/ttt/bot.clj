@@ -105,75 +105,82 @@
   :indexes [8 _ _]})
 
 (defn minmax-alpha-beta
-  [root-player-id indexes board alpha beta]
+  [{:keys [root-player-id indexes board alpha beta]}]
   (swap! call-count inc)
-  (let [maximizing? (= root-player-id (game/current-player board))
-        result (->> (game/allowable-play-indices board)
-                    (reduce (fn [{:keys [alpha beta best] :as memo} our-index]
-                              (let [board' (game/play-at board our-index)
-                                    indexes' (conj indexes our-index)
-                                    game-result (game/end-result board')
-                                    child (if (nil? game-result)
-                                            (minmax-alpha-beta root-player-id
-                                                               indexes'
-                                                               board'
-                                                               alpha
-                                                               beta)
-                                            {:indexes indexes'
-                                             :minmax (cond
-                                                       (= :result/tie (:result game-result))
-                                                       0
-                                                       (and (= :result/winner (:result game-result))
-                                                            (= root-player-id (:player game-result)))
-                                                       1
-                                                       :else
-                                                       -1)})
-                                    new-best (if (or (nil? best)
-                                                     (if maximizing?
-                                                       (> (:minmax child) (:minmax best))
-                                                       (< (:minmax child) (:minmax best))))
-                                               child
-                                               best)]
-                                (-> memo
-                                    (assoc :best new-best)
-                                    ((fn [m]
-                                       (if maximizing?
-                                         (update m :alpha max (:minmax child))
-                                         (update m :beta min (:minmax child)))))
-                                    ((fn [m]
-                                       (if (<= (:beta m) (:alpha m))
-                                         (reduced m)
-                                         m))))))
-                            {:best nil
-                             :alpha alpha
-                             :beta beta}))]
-    (:best result)))
+  (if-let [result (game/end-result board)]
+    {:indexes indexes
+     :minmax (cond
+               (= :result/tie (:result result))
+               0
+               (and (= :result/winner (:result result))
+                    (= root-player-id (:player result)))
+               1
+               :else
+               -1)}
+    (let [maximizing? (= root-player-id (game/current-player board))
+          result (->> (game/allowable-play-indices board)
+                      (reduce (fn [{:keys [alpha beta best] :as memo} our-index]
+                                (let [child (minmax-alpha-beta {:root-player-id root-player-id
+                                                                :indexes (conj indexes our-index)
+                                                                :board (game/play-at board our-index)
+                                                                :alpha alpha
+                                                                :beta beta})
+                                      new-best (if (or (nil? best)
+                                                       (if maximizing?
+                                                         (> (:minmax child) (:minmax best))
+                                                         (< (:minmax child) (:minmax best))))
+                                                 child
+                                                 best)]
+                                  (-> memo
+                                      (assoc :best new-best)
+                                      ((fn [m]
+                                         (if maximizing?
+                                           (update m :alpha max (:minmax child))
+                                           (update m :beta min (:minmax child)))))
+                                      ((fn [m]
+                                         (if (<= (:beta m) (:alpha m))
+                                           (reduced m)
+                                           m))))))
+                              {:best nil
+                               :alpha alpha
+                               :beta beta}))]
+      (:best result))))
 
-(defn minmax-ab [root-id indexes board]
-  (minmax-alpha-beta root-id indexes board ##-Inf ##Inf))
+(defn minmax-ab [{:keys [root-player-id indexes board]}]
+  (minmax-alpha-beta {:root-player-id root-player-id
+                      :indexes indexes
+                      :board board
+                      :alpha ##-Inf
+                      :beta ##Inf}))
 
 (rcf/tests
  ;; minmax-ab may seem to behave "suboptimally" when it knows it will win or lose
  ;; but to explore other branches is wasteful
 
  "tie"
- (minmax-ab :x [] [nil nil nil
-                   nil :o nil
-                   nil nil nil])
+ (minmax-ab {:root-player-id :x
+             :indexes []
+             :board [nil nil nil
+                     nil :o nil
+                     nil nil nil]})
  := {:minmax 0
      :indexes _}
 
  "win"
- (minmax-ab :o [] [:x nil nil
-                   :o :o nil
-                   :x nil nil])
+ (minmax-ab {:root-player-id :o
+             :indexes []
+             :board [:x nil nil
+                     :o :o nil
+                     :x nil nil]})
  := {:minmax 1
      :indexes _}
 
  "loss"
- (minmax-ab :o [] [:o nil nil
-                   :o nil nil
-                   :x :x nil])
+ (minmax-ab {:root-player-id :o
+             :indexes []
+             :board [:o nil nil
+                     :o nil nil
+                     :x :x nil]})
  := {:minmax -1
      :indexes _})
 
@@ -191,9 +198,11 @@
 ;; ~25x improvement
 
 ;; 94ms; 10,882 calls
-#_(time (minmax-ab :o [] [nil nil nil
-                          nil nil nil
-                          nil nil nil]))
+#_(time (minmax-ab {:root-player-id :o
+                    :indexes []
+                    :board [nil nil nil
+                            nil nil nil
+                            nil nil nil]}))
 
 
 ;; 243ms; 55,505 calls
@@ -206,13 +215,11 @@
 ;; ~20x improvement
 
 ;; 26ms; 1554
-#_(time (minmax-ab :x [] [nil nil nil
-                          nil :o nil
-                          nil nil nil]))
-
-
-
-
+#_(time (minmax-ab {:root-player-id :x
+                    :indexes []
+                    :board [nil nil nil
+                            nil :o nil
+                            nil nil nil]}))
 
 (defn minmax-play-bot
   [board]
@@ -233,12 +240,11 @@
         (println "Looks even..."))
       (first indexes))))
 
-
 (defn minmax-ab-play-bot
   [board]
-  (let [{:keys [minmax indexes]} (minmax-ab (game/current-player board)
-                                            []
-                                            board)]
+  (let [{:keys [minmax indexes]} (minmax-ab {:root-player-id (game/current-player board)
+                                             :indexes []
+                                             :board board})]
     (cond
       (= minmax 1)
       (println "I'm going to win!")
