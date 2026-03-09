@@ -1,6 +1,7 @@
 (ns ttt.bot
   (:require
    [ttt.game :as game]
+   [ttt.optim :as optim]
    [hyperfiddle.rcf :as rcf]))
 
 (defn random-play-bot [board]
@@ -18,45 +19,24 @@
    :x :x nil])
  := 8)
 
-(defmacro with-count [fns & body]
-  (let [cnt (gensym "cnt")]
-    `(let [~cnt (atom 0)]
-       (with-redefs [~@(->> fns
-                            (mapcat (fn [f]
-                                      [f `(let [orig# ~f]
-                                            (fn [& args#]
-                                              (swap! ~cnt inc)
-                                              (apply orig# args#)))])))]
-         (let [result# (do ~@body)]
-           (println "Call count:" @~cnt)
-           result#)))))
-
 (defn minmax
-  [{:keys [root-player-id indexes board]}]
-  (if-let [result (game/end-result board)]
-    {:indexes indexes
-     :minmax (cond
-               (= :result/tie (:result result))
-               0
-               (and (= :result/winner (:result result))
-                    (= root-player-id (:player result)))
-               1
-               :else
-               -1)}
-    (let [moves (->> (game/allowable-play-indices board)
-                     (map (fn [our-index]
-                            (minmax {:root-player-id root-player-id
-                                     :indexes (conj indexes our-index)
-                                     :board (game/play-at board our-index)}))))]
-      {:minmax (if (= root-player-id (game/current-player board))
-                 (apply max (map :minmax moves))
-                 (apply min (map :minmax moves)))
-       :indexes (->> moves
-                     (sort-by (fn [m]
-                                [(:minmax m)
-                                 (- (count (:indexes m)))]))
-                     last
-                     :indexes)})))
+  [{:keys [root-player-id history board]}]
+  (optim/minmax
+   {:state board
+    :history history
+    :maximizing? (= root-player-id (game/current-player board))
+    :->next-moves game/allowable-play-indices
+    :->next-state game/play-at
+    :->result (fn [board]
+                (when-let [result (game/end-result board)]
+                  (cond
+                    (= :result/tie (:result result))
+                    0
+                    (and (= :result/winner (:result result))
+                         (= root-player-id (:player result)))
+                    1
+                    :else
+                    -1)))}))
 
 
 (rcf/tests
@@ -67,53 +47,53 @@
 
  "A - go for the win, don't be distracted by the defense"
  (minmax {:root-player-id :o
-          :indexes []
+          :history []
           :board [nil nil nil
                   :o :o nil
                   :x :x nil]})
  :=
  {:minmax 1
-  :indexes [5]}
+  :history [5]}
 
  "B - go for the win"
  (minmax {:root-player-id :o
-          :indexes []
+          :history []
           :board [:x nil nil
                   :o :o nil
                   :x nil nil]})
  :=
  {:minmax 1
-  :indexes [5]}
+  :history [5]}
 
  "C - eventually win, but defend!"
  (minmax {:root-player-id :o
-          :indexes []
+          :history []
           :board [:o nil nil
                   nil nil :o
                   :x :x nil]})
  :=
  {:minmax 1
-  :indexes [8 _ _]}
+  :history [8 _ _]}
 
  "D - eventual win, but defend!"
  (minmax {:root-player-id :o
-          :indexes []
+          :history []
           :board [nil :o nil
                   :o nil nil
                   :x :x nil]})
  :=
  {:minmax _
-  :indexes [8 _ _ _ _]}
+  :history [8 _ _ _ _]}
 
  "E - losing position, but still defend"
  (minmax {:root-player-id :o
-          :indexes []
+          :history []
           :board [:o nil nil
                   :o nil nil
                   :x :x nil]})
  :=
  {:minmax -1
-  :indexes [8 _ _]})
+  :history [8 _ _]})
 
 (defn minmax-alpha-beta
   [{:keys [root-player-id indexes board alpha beta]}]
@@ -196,38 +176,41 @@
 
 ;; 2.3s; 549,946 calls
 #_(time
-   (with-count [minmax]
-     (minmax {:root-player-id :o
-              :indexes []
-              :board [nil nil nil
-                      nil nil nil
-                      nil nil nil]})))
+   (optim/with-count
+    [optim/minmax]
+    (minmax {:root-player-id :o
+             :indexes []
+             :board [nil nil nil
+                     nil nil nil
+                     nil nil nil]})))
 
 ;; ~25x improvement
 
 ;; 94ms; 18,238 calls
 #_(time
-   (with-count [minmax-alpha-beta]
-     (minmax-ab {:root-player-id :o
-                 :indexes []
-                 :board [nil nil nil
-                         nil nil nil
-                         nil nil nil]})))
+   (optim/with-count
+    [optim/minmax-alpha-beta]
+    (minmax-ab {:root-player-id :o
+                :indexes []
+                :board [nil nil nil
+                        nil nil nil
+                        nil nil nil]})))
 
 ;; 243ms; 55,505 calls
 #_(time
-   (with-count [minmax]
-     (minmax {:root-player-id :x
-              :indexes []
-              :board [nil nil nil
-                      nil :o nil
-                      nil nil nil]})))
+   (optim/with-count
+    [optim/minmax]
+    (minmax {:root-player-id :x
+             :indexes []
+             :board [nil nil nil
+                     nil :o nil
+                     nil nil nil]})))
 
 ;; ~20x improvement
 
 ;; 26ms; 2,610
 #_(time
-   (with-count [minmax-alpha-beta]
+   (optim/with-count [minmax-alpha-beta]
      (minmax-ab {:root-player-id :x
                  :indexes []
                  :board [nil nil nil
@@ -239,8 +222,8 @@
   (if (every? nil? board)
     ;; slow for the initial position, so play randomly
     (random-play-bot board)
-    (let [{:keys [minmax indexes]} (minmax {:root-player-id (game/current-player board)
-                                            :indexes []
+    (let [{:keys [minmax history]} (minmax {:root-player-id (game/current-player board)
+                                            :history []
                                             :board board})]
       (cond
         (= minmax 1)
@@ -251,7 +234,7 @@
 
         :else
         (println "Looks even..."))
-      (first indexes))))
+      (first history))))
 
 (defn minmax-ab-play-bot
   [board]
