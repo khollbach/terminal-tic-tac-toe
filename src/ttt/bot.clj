@@ -21,7 +21,7 @@
 (defonce call-count (atom 0))
 
 (defn minmax
-  [root-id indexes board]
+  [{:keys [root-player-id indexes board]}]
   (swap! call-count inc)
   (if-let [result (game/end-result board)]
     {:indexes indexes
@@ -29,16 +29,16 @@
                (= :result/tie (:result result))
                0
                (and (= :result/winner (:result result))
-                    (= root-id (:player result)))
+                    (= root-player-id (:player result)))
                1
                :else
                -1)}
     (let [moves (->> (game/allowable-play-indices board)
                      (map (fn [our-index]
-                            (minmax root-id
-                                    (conj indexes our-index)
-                                    (game/play-at board our-index)))))]
-      {:minmax (if (= root-id (game/current-player board))
+                            (minmax {:root-player-id root-player-id
+                                     :indexes (conj indexes our-index)
+                                     :board (game/play-at board our-index)}))))]
+      {:minmax (if (= root-player-id (game/current-player board))
                  (apply max (map :minmax moves))
                  (apply min (map :minmax moves)))
        :indexes (->> moves
@@ -55,45 +55,54 @@
  ;; 6 7 8
 
  "A - go for the win, don't be distracted by the defense"
- (minmax :o [] [nil nil nil
-                :o :o nil
-                :x :x nil])
+ (minmax {:root-player-id :o
+          :indexes []
+          :board [nil nil nil
+                  :o :o nil
+                  :x :x nil]})
  :=
  {:minmax 1
   :indexes [5]}
 
  "B - go for the win"
- (minmax :o [] [:x nil nil
-                :o :o nil
-                :x nil nil])
+ (minmax {:root-player-id :o
+          :indexes []
+          :board [:x nil nil
+                  :o :o nil
+                  :x nil nil]})
  :=
  {:minmax 1
   :indexes [5]}
 
  "C - eventually win, but defend!"
- (minmax :o [] [:o nil nil
-                nil nil :o
-                :x :x nil])
+ (minmax {:root-player-id :o
+          :indexes []
+          :board [:o nil nil
+                  nil nil :o
+                  :x :x nil]})
  :=
  {:minmax 1
   :indexes [8 _ _]}
 
  "D - eventual win, but defend!"
- (minmax :o [] [nil :o nil
-                :o nil nil
-                :x :x nil])
+ (minmax {:root-player-id :o
+          :indexes []
+          :board [nil :o nil
+                  :o nil nil
+                  :x :x nil]})
  :=
  {:minmax _
   :indexes [8 _ _ _ _]}
 
  "E - losing position, but still defend"
- (minmax :o [] [:o nil nil
-                :o nil nil
-                :x :x nil])
+ (minmax {:root-player-id :o
+          :indexes []
+          :board [:o nil nil
+                  :o nil nil
+                  :x :x nil]})
  :=
  {:minmax -1
   :indexes [8 _ _]})
-
 
 (defn minmax-alpha-beta
   [root-player-id indexes board alpha beta]
@@ -173,9 +182,11 @@
 (reset! call-count 0)
 
 ;; 2.3s; 549,946 calls
-#_(time (minmax :o [] [nil nil nil
-                       nil nil nil
-                       nil nil nil]))
+#_(time (minmax {:root-player-id :o
+                 :indexes []
+                 :board [nil nil nil
+                         nil nil nil
+                         nil nil nil]}))
 
 ;; ~25x improvement
 
@@ -186,9 +197,11 @@
 
 
 ;; 243ms; 55,505 calls
-#_(time (minmax :x [] [nil nil nil
-                       nil :o nil
-                       nil nil nil]))
+#_(time (minmax {:root-player-id :x
+                 :indexes []
+                 :board [nil nil nil
+                         nil :o nil
+                         nil nil nil]}))
 
 ;; ~20x improvement
 
@@ -206,9 +219,9 @@
   (if (every? nil? board)
     ;; slow for the initial position, so play randomly
     (random-play-bot board)
-    (let [{:keys [minmax indexes]} (minmax (game/current-player board)
-                                           []
-                                           board)]
+    (let [{:keys [minmax indexes]} (minmax {:root-player-id (game/current-player board)
+                                            :indexes []
+                                            :board board})]
       (cond
         (= minmax 1)
         (println "I'm going to win!")
