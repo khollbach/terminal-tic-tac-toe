@@ -1,5 +1,6 @@
 (defproject ttt "0.0.1"
-  :dependencies [[org.clojure/clojure "1.12.0"]]
+  :dependencies [[org.clojure/clojure "1.12.0"]
+                 [org.clojure/core.cache "1.2.263"]]
 
   :main ttt.core
 

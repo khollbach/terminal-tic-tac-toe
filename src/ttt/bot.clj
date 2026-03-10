@@ -106,6 +106,54 @@
                     :else
                     -1)))}))
 
+(def ^:private symmetry-permutations
+  ;; 0 1 2
+  ;; 3 4 5
+  ;; 6 7 8
+  [[0 1 2 3 4 5 6 7 8]   ;; identity
+   [6 3 0 7 4 1 8 5 2]   ;; 90° clockwise
+   [8 7 6 5 4 3 2 1 0]   ;; 180°
+   [2 5 8 1 4 7 0 3 6]   ;; 270° clockwise
+   [6 7 8 3 4 5 0 1 2]   ;; horizontal flip
+   [2 1 0 5 4 3 8 7 6]   ;; vertical flip
+   [0 3 6 1 4 7 2 5 8]   ;; main diagonal transpose
+   [8 5 2 7 4 1 6 3 0]]) ;; anti-diagonal transpose
+
+(defn- apply-permutation [board perm]
+  (mapv board perm))
+
+(defn variations [board]
+  (map (fn [perm]
+         (apply-permutation board perm))
+       symmetry-permutations))
+
+(defn normalize [board]
+  (->> (variations board)
+       sort
+       first))
+
+(normalize [nil :x nil
+            nil :o nil
+            nil nil nil])
+
+(defn minmax-ab-norm [{:keys [root-player-id board]}]
+  (optim/minmax-alpha-beta-norm
+   {:state board
+    :maximizing? (= root-player-id (game/current-player board))
+    :->normalize normalize
+    :->next-moves game/allowable-play-indices
+    :->next-state game/play-at
+    :->result (fn [board]
+                (when-let [result (game/end-result board)]
+                  (cond
+                    (= :result/tie (:result result))
+                    0
+                    (and (= :result/winner (:result result))
+                         (= root-player-id (:player result)))
+                    1
+                    :else
+                    -1)))}))
+
 (rcf/tests
  ;; minmax-ab may seem to behave "suboptimally" when it knows it will win or lose
  ;; but to explore other branches is wasteful
@@ -154,8 +202,8 @@
 
 (defn minmax-ab-play-bot
   [board]
-  (let [{:keys [minmax history]} (minmax-ab {:root-player-id (game/current-player board)
-                                             :board board})]
+  (let [{:keys [minmax history]} (minmax-ab-norm {:root-player-id (game/current-player board)
+                                                  :board board})]
     (cond
       (= minmax 1)
       (println "I'm going to win!")
@@ -167,5 +215,10 @@
       (println "Looks even..."))
     (first history)))
 
-(def optimal-play-bot minmax-ab-play-bot)
+(defn minmax-ab-norm-play-bot
+  [board]
+  (minmax-ab-norm {:root-player-id (game/current-player board)
+                   :board board}))
+
+(def optimal-play-bot minmax-ab-norm-play-bot)
 

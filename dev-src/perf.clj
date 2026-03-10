@@ -57,3 +57,19 @@
                              nil nil nil]})))
 
 
+;; ~6x improvement
+
+;; 10 ms; 436
+#_(time
+   (with-count
+     [optim/recur-minmax-alpha-beta-norm]
+     (bot/minmax-ab-norm {:root-player-id :x
+                          :board [nil nil nil
+                                  nil :o nil
+                                  nil nil nil]})))
+
+
+#_(bot/minmax-ab-norm {:root-player-id :x
+                       :board [nil nil :o
+                               nil :o nil
+                               :x nil nil]})

@@ -1,4 +1,6 @@
-(ns ttt.optim)
+(ns ttt.optim
+  (:require
+   [clojure.core.cache.wrapped :as c]))
 
 (defn minmax
   [{:keys [state
@@ -82,3 +84,83 @@
                   :beta beta
                   :best-result nil})
          :best-result)))
+
+(defmacro memoize-fn
+  "Produces a memoized anonymous function that can recursively call itself."
+  [fn-name & fn-args]
+  `(with-local-vars
+     [~fn-name (memoize
+                (fn ~@fn-args))]
+     (.bindRoot ~fn-name @~fn-name)
+     @~fn-name))
+
+(defn recur-minmax-alpha-beta-norm
+  [{:keys [state
+           maximizing?
+           ;; fn; takes state; returns moves
+           ->next-moves
+           ;; fn; takes state & move; returns state
+           ->next-state
+           ;; fn; given state, returns a score (int)
+           ->result
+           ;; fn; given state, returns a normalized state
+           ->normalize
+           ;;
+           alpha
+           beta
+           state-cache]
+    :or {alpha ##-Inf
+         beta ##Inf
+         state-cache (c/basic-cache-factory {})
+         ->normalize identity}
+    :as opts}]
+  (let [state (->normalize state)]
+    (c/lookup-or-miss
+     state-cache
+     [state alpha beta] ;; CAN IMPROVE
+     (fn [_state]
+      (if-let [result (->result state)]
+        result
+        (->> (->next-moves state)
+             (reduce (fn [{:keys [alpha beta best-minmax] :as memo} move]
+                       (let [child-minmax (recur-minmax-alpha-beta-norm
+                                           (assoc opts
+                                                  :maximizing? (not maximizing?)
+                                                  :state (->next-state state move)
+                                                  :alpha alpha
+                                                  :beta beta))]
+                         (-> memo
+                             (assoc :best-minmax
+                                    (if (nil? best-minmax)
+                                      child-minmax
+                                      ((if maximizing? max min)
+                                       child-minmax
+                                       best-minmax)))
+                             ((fn [m]
+                                (if maximizing?
+                                  (update m :alpha max child-minmax)
+                                  (update m :beta min child-minmax))))
+                             ((fn [m]
+                                (if (<= (:beta m) (:alpha m))
+                                  (reduced m)
+                                  m))))))
+                     {:alpha alpha
+                      :beta beta
+                      :best-minmax nil})
+             :best-minmax))))))
+
+(defn minmax-alpha-beta-norm
+  [{:keys [state ->next-state ->next-moves] :as opts}]
+  (let [state-cache (c/basic-cache-factory {})
+        minmax (recur-minmax-alpha-beta-norm
+                (assoc opts
+                       :state state
+                       :state-cache state-cache))]
+    (->> (->next-moves state)
+         (some (fn [move]
+                 (when (= minmax (recur-minmax-alpha-beta-norm
+                                  (assoc opts
+                                         :maximizing? (not (:maximizing? opts))
+                                         :state (->next-state state move)
+                                         :state-cache state-cache)))
+                   move))))))
