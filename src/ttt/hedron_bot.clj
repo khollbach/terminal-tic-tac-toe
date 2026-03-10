@@ -2,7 +2,8 @@
   (:require
    [ttt.hedron :as h]
    [ttt.hedron-map :as hm]
-   [ttt.optim :as optim]))
+   [ttt.optim :as optim]
+   [com.rpl.specter :as x]))
 
 (def Player
   [:enum 0 1])
@@ -63,9 +64,25 @@
     :->next-state h/play-in-spot
     :->result (fn [state]
                 (when (state->game-over? state)
-                  (compare
+                  (-
                    (h/get-player-score state root-player-id)
                    (h/get-player-score state (- 1 root-player-id)))))}))
 
 #_(time (minmax-ab {:root-player-id 0
             :state (initial-state)}))
+
+(->> (initial-state)
+     (x/setval [:spots x/MAP-VALS :player] 0)
+     (x/setval [:spots (x/keypath [4 10 -4]) :player] nil)
+     (x/setval [:spots (x/keypath [-4 10 -4]) :player] nil)
+     (x/setval [:spots (x/keypath [-4 10 4]) :player] 1)
+     )
+
+#_(time (minmax-ab {:root-player-id 1
+                    :state (->> (initial-state)
+                                (x/setval [:spots x/MAP-VALS :player] 0)
+                                (x/setval [:spots (x/keypath [4 10 -4]) :player] nil)
+                                (x/setval [:spots (x/keypath [-4 10 -4]) :player] nil)
+                                (x/setval [:spots (x/keypath [-4 10 4]) :player] 1))}))
+
+#_(defn )
