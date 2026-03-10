@@ -134,45 +134,6 @@
  := {:minmax -1
      :history _})
 
-;; 2.3s; 549,946 calls
-#_(time
-   (optim/with-count
-    [optim/minmax]
-    (minmax {:root-player-id :o
-             :board [nil nil nil
-                     nil nil nil
-                     nil nil nil]})))
-
-;; ~25x improvement
-
-;; 94ms; 18,238 calls
-#_(time
-   (optim/with-count
-    [optim/minmax-alpha-beta]
-    (minmax-ab {:root-player-id :o
-                :board [nil nil nil
-                        nil nil nil
-                        nil nil nil]})))
-
-;; 243ms; 55,505 calls
-#_(time
-   (optim/with-count
-    [optim/minmax]
-    (minmax {:root-player-id :x
-             :board [nil nil nil
-                     nil :o nil
-                     nil nil nil]})))
-
-;; ~20x improvement
-
-;; 26ms; 2,610
-#_(time
-   (optim/with-count [minmax-alpha-beta]
-     (minmax-ab {:root-player-id :x
-                 :board [nil nil nil
-                         nil :o nil
-                         nil nil nil]})))
-
 (defn minmax-play-bot
   [board]
   (if (every? nil? board)

@@ -1,18 +1,5 @@
 (ns ttt.optim)
 
-(defmacro with-count [fns & body]
-  (let [cnt (gensym "cnt")]
-    `(let [~cnt (atom 0)]
-       (with-redefs [~@(->> fns
-                            (mapcat (fn [f]
-                                      [f `(let [orig# ~f]
-                                            (fn [& args#]
-                                              (swap! ~cnt inc)
-                                              (apply orig# args#)))])))]
-         (let [result# (do ~@body)]
-           (println "Call count:" @~cnt)
-           result#)))))
-
 (defn minmax
   [{:keys [state
            history
