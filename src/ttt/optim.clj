@@ -10,7 +10,7 @@
            ->next-moves
            ;; fn; takes state & move; returns state
            ->next-state
-           ;; fn; given state, returns a score (int)
+           ;; fn; given state, returns a score (int, or nil)
            ->result]
     :or {history []}
     :as opts}]
@@ -41,7 +41,7 @@
            ->next-moves
            ;; fn; takes state & move; returns state
            ->next-state
-           ;; fn; given state, returns a score (int)
+           ;; fn; given state, returns a score (int, or nil)
            ->result
            ;;
            alpha
@@ -101,7 +101,7 @@
            ->next-moves
            ;; fn; takes state & move; returns state
            ->next-state
-           ;; fn; given state, returns a score (int)
+           ;; fn; given state, returns a score (int, nil)
            ->result
            ;; fn; given state, returns a normalized state
            ->normalize

@@ -140,7 +140,6 @@
   (optim/minmax-alpha-beta-norm
    {:state board
     :maximizing? (= root-player-id (game/current-player board))
-    :->normalize normalize
     :->next-moves game/allowable-play-indices
     :->next-state game/play-at
     :->result (fn [board]

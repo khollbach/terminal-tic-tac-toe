@@ -56,13 +56,20 @@
         {:result :result/tie})))
 
 (rcf/tests
- (end-result (initial-state)) := nil
- (end-result [:x :x :x nil nil nil nil nil nil]) := {:result :result/winner
-                                                     :player :x
-                                                     :indices [0 1 2]}
+ (end-result (initial-state))
+ := nil
+
+ (end-result [:x :x :x
+              nil nil nil
+              nil nil nil])
+ := {:result :result/winner
+     :player :x
+     :indices [0 1 2]}
+
  (end-result [:x :x :o
               :o :o :x
-              :x :o :o]) := {:result :result/tie})
+              :x :o :o])
+ := {:result :result/tie})
 
 (defn play-at
   [state index]
