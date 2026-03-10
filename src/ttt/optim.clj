@@ -45,52 +45,60 @@
            ->result
            ;;
            alpha
-           beta]
+           beta
+           ;;
+           iterations-left]
     :or {history []
          alpha ##-Inf
-         beta ##Inf}
+         beta ##Inf
+         iterations-left 3}
     :as opts}]
-  (if-let [result (->result state)]
-    {:minmax result
-     :history history}
-    (->> (->next-moves state)
-         (reduce (fn [{:keys [alpha beta best-result] :as memo} move]
-                   (let [child (minmax-alpha-beta
-                                (assoc opts
-                                       :maximizing? (not maximizing?)
-                                       :history (conj history move)
-                                       :state (->next-state state move)
-                                       :alpha alpha
-                                       :beta beta))]
-                     (-> memo
-                         (assoc :best-result
-                                (if (or (nil? best-result)
-                                        (if maximizing?
-                                          (> (:minmax child)
-                                             (:minmax best-result))
-                                          (< (:minmax child)
-                                             (:minmax best-result))))
-                                  child
-                                  best-result))
-                         ((fn [m]
-                            (if maximizing?
-                              (update m :alpha max (:minmax child))
-                              (update m :beta min (:minmax child)))))
-                         ((fn [m]
-                            (if (<= (:beta m) (:alpha m))
-                              (reduced m)
-                              m))))))
-                 {:alpha alpha
-                  :beta beta
-                  :best-result nil})
-         :best-result)))
+  (if (zero? iterations-left)
+    (throw (ex-info "ran out of iterations"
+                    {:state state
+                     :history history}))
+    (if-let [result (->result state)]
+      {:minmax result
+       :history history}
+      (->> (->next-moves state)
+           (reduce (fn [{:keys [alpha beta best-result] :as memo} move]
+                     (let [child (minmax-alpha-beta
+                                  (assoc opts
+                                         :maximizing? (not maximizing?)
+                                         :history (conj history move)
+                                         :state (->next-state state move)
+                                         :alpha alpha
+                                         :beta beta
+                                         :iterations-left (dec iterations-left)))]
+                       (-> memo
+                           (assoc :best-result
+                                  (if (or (nil? best-result)
+                                          (if maximizing?
+                                            (> (:minmax child)
+                                               (:minmax best-result))
+                                            (< (:minmax child)
+                                               (:minmax best-result))))
+                                    child
+                                    best-result))
+                           ((fn [m]
+                              (if maximizing?
+                                (update m :alpha max (:minmax child))
+                                (update m :beta min (:minmax child)))))
+                           ((fn [m]
+                              (if (<= (:beta m) (:alpha m))
+                                (reduced m)
+                                m))))))
+                   {:alpha alpha
+                    :beta beta
+                    :best-result nil})
+           :best-result))))
 
 (defmacro memoize-fn
   "Produces a memoized anonymous function that can recursively call itself."
   [fn-name & fn-args]
   `(with-local-vars
-     [~fn-name (memoize
-                (fn ~@fn-args))]
+    [~fn-name (memoize
+               (fn ~@fn-args))]
      (.bindRoot ~fn-name @~fn-name)
      @~fn-name))
 
@@ -119,35 +127,35 @@
      state-cache
      [state alpha beta] ;; CAN IMPROVE
      (fn [_state]
-      (if-let [result (->result state)]
-        result
-        (->> (->next-moves state)
-             (reduce (fn [{:keys [alpha beta best-minmax] :as memo} move]
-                       (let [child-minmax (recur-minmax-alpha-beta-norm
-                                           (assoc opts
-                                                  :maximizing? (not maximizing?)
-                                                  :state (->next-state state move)
-                                                  :alpha alpha
-                                                  :beta beta))]
-                         (-> memo
-                             (assoc :best-minmax
-                                    (if (nil? best-minmax)
-                                      child-minmax
-                                      ((if maximizing? max min)
+       (if-let [result (->result state)]
+         result
+         (->> (->next-moves state)
+              (reduce (fn [{:keys [alpha beta best-minmax] :as memo} move]
+                        (let [child-minmax (recur-minmax-alpha-beta-norm
+                                            (assoc opts
+                                                   :maximizing? (not maximizing?)
+                                                   :state (->next-state state move)
+                                                   :alpha alpha
+                                                   :beta beta))]
+                          (-> memo
+                              (assoc :best-minmax
+                                     (if (nil? best-minmax)
                                        child-minmax
-                                       best-minmax)))
-                             ((fn [m]
-                                (if maximizing?
-                                  (update m :alpha max child-minmax)
-                                  (update m :beta min child-minmax))))
-                             ((fn [m]
-                                (if (<= (:beta m) (:alpha m))
-                                  (reduced m)
-                                  m))))))
-                     {:alpha alpha
-                      :beta beta
-                      :best-minmax nil})
-             :best-minmax))))))
+                                       ((if maximizing? max min)
+                                        child-minmax
+                                        best-minmax)))
+                              ((fn [m]
+                                 (if maximizing?
+                                   (update m :alpha max child-minmax)
+                                   (update m :beta min child-minmax))))
+                              ((fn [m]
+                                 (if (<= (:beta m) (:alpha m))
+                                   (reduced m)
+                                   m))))))
+                      {:alpha alpha
+                       :beta beta
+                       :best-minmax nil})
+              :best-minmax))))))
 
 (defn minmax-alpha-beta-norm
   [{:keys [state ->next-state ->next-moves] :as opts}]

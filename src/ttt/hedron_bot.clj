@@ -12,8 +12,8 @@
 
 (def State
   [:map
-   [:current-player Player]
-   [:board
+   [:player Player]
+   [:spots
     [:map-of Location
      [:map
       [:location Location]
@@ -22,55 +22,50 @@
 
 
 (defn initial-state []
-  {:current-player 1
-   :board (->> (hm/points)
+  {:player 1
+   :spots (->> (hm/points)
                (reduce
                 (fn [memo point]
                   (assoc memo point
                          {:location point
-                          :player nil #_(rand-nth [nil 1 0])}))
+                          :player (rand-nth [nil 1 0])}))
                 {}))})
 
-#_(initial-state)
-
-{:current-player 1
- :board
+{:player 1
+ :spots
  {[4 -10 -4] {:location [4 -10 -4]
               :player 1},
   [4 10 -4] {:location [4 10 -4]
-             :player nil} ,,,}}
+             :player nil}}}
 
 (defn state->allowable-moves
   [state]
   (->> state
-       :board
+       :spots
        vals
        (filter
         (fn [{:keys [player]}]
           (nil? player)))
        (map :location)))
 
+(defn state->game-over?
+  [state]
+  (->> state
+       state->allowable-moves
+       empty?))
 
-#_(state->allowable-moves (initial-state))
-
-(defn minmax-ab [{:keys [root-player-id board]}]
+(defn minmax-ab [{:keys [root-player-id state]}]
   (optim/minmax-alpha-beta
-   {:state (initial-state)
+   {:state state
+    :iterations-left 10000
     :maximizing? true
-    :->next-moves game/allowable-play-indices
-    :->next-state game/play-at
-    :->result (fn [board]
-                (when-let [result (game/end-result board)]
-                  (cond
-                    (= :result/tie (:result result))
-                    0
-                    (and (= :result/winner (:result result))
-                         (= root-player-id (:player result)))
-                    1
-                    :else
-                    -1)))}))
+    :->next-moves state->allowable-moves
+    :->next-state h/play-in-spot
+    :->result (fn [state]
+                (when (state->game-over? state)
+                  (compare
+                   (h/get-player-score state root-player-id)
+                   (h/get-player-score state (- 1 root-player-id)))))}))
 
-(minmax-ab {:root-player-id :x
-            :board [nil nil nil
-                    nil :o nil
-                    nil nil nil]})
+#_(time (minmax-ab {:root-player-id 0
+            :state (initial-state)}))
